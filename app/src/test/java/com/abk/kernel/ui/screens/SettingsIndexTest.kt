@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.core.view.drawToBitmap
 import com.abk.kernel.R
+import com.abk.kernel.data.model.devicePlugins
 import com.abk.kernel.ui.blur.BlurScreenScaffold
 import com.abk.kernel.ui.components.AppTopBar
 import com.abk.kernel.ui.theme.AbkTheme
@@ -46,7 +47,7 @@ class SettingsIndexTest {
                         onOpenPanel = { action(it.name) },
                         onLogin = { action("login") }, onLogout = { action("logout") },
                         onTheme = { action("theme") }, onLanguage = { action("language") },
-                        onNotify = { action("notify:$it") }, onExtensions = { action("extensions") },
+                        onNotify = { action("notify:$it") },
                         onAbout = { action("about") }, onLicenses = { action("licenses") },
                         onExport = { action("export") }
                     ) { Text("manager content") }
@@ -76,14 +77,13 @@ class SettingsIndexTest {
         label(R.string.mcp_copy).assertDoesNotExist()
         label(R.string.settings_notify_build).performScrollTo().assertIsOn().performClick()
         for (panel in SettingsPanel.entries) label(panel.title).performScrollTo().performClick()
-        label(R.string.settings_extensions_manage).performScrollTo().performClick()
         label(R.string.settings_about).performScrollTo().performClick()
         label(R.string.settings_open_source_licenses).performScrollTo().performClick()
         label(R.string.settings_export_diagnostics).performScrollTo().performClick()
         snapshot("settings-support")
         compose.runOnIdle {
             assertEquals(listOf("login", "theme", "language", "notify:false", "Mcp", "Build", "Downloads",
-                "Security", "Updates", "extensions", "about", "licenses", "export"), actions)
+                "Security", "Updates", "about", "licenses", "export"), actions)
         }
     }
 
@@ -164,5 +164,28 @@ class SettingsIndexTest {
         } finally {
             compose.runOnIdle { session.update(context, original) }
         }
+    }
+
+    @Test fun pluginPageUsesCompiledIdAndKeepsDisabledSwitchVisible() {
+        val plugins = devicePlugins("""[{"spec":{"id":"example","title":"Demo","version":"2","schema":1,
+            "groups":[{"id":"log","title":"Messages","items":[
+            {"id":"enabled","type":"switch","title":"Log changes","default":false}]}]},"values":[0]}]""")
+        var action: Triple<String, String?, Int?>? = null
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                val selected = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+                val plugin = plugins.singleOrNull { it.id == selected.value }
+                if (plugin == null) DevicePluginList(plugins) { selected.value = it }
+                else Column(Modifier.verticalScroll(rememberScrollState())) {
+                    PluginPage(plugin, PluginPageState(plugins, false, {}) { item, field, value ->
+                        action = Triple(item.id, field, value)
+                    })
+                }
+            }
+        }
+        label(R.string.settings_plugins).assertIsDisplayed()
+        compose.onNodeWithText("example · 2").performClick()
+        compose.onNodeWithText("Log changes").assertIsOff().performClick()
+        compose.runOnIdle { assertEquals(Triple("example", "enabled", 1), action) }
     }
 }
